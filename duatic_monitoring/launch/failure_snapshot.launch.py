@@ -151,7 +151,7 @@ def launch_setup(context):
             ],
         ),
         Node(
-            package="duatic_monitoring",
+            package="duatic_system_stats",
             executable="system_stats_node",
             name="system_stats",
         ),
