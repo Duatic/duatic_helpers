@@ -58,7 +58,10 @@ EXCLUDED_TYPES = [
     "sensor_msgs/msg/CompressedImage",
     "sensor_msgs/msg/PointCloud2",
 ]
-LATCHED_TOPICS_REGEX = ".*/(tf_static|robot_description)$"
+# pal_statistics, as ros2_control uses it, publishes values and full at the control rate. full repeats the names in
+# every message, which the latched names topic carries once.
+EXCLUDED_TOPICS_REGEX = ".*/(statistics|introspection_data)/full$"
+LATCHED_TOPICS_REGEX = ".*/(tf_static|robot_description|statistics/names|introspection_data/names)$"
 
 
 def launch_setup(context):
@@ -96,6 +99,8 @@ def launch_setup(context):
                 LaunchConfiguration("snapshot_buffer_bytes"),
                 "--exclude-topic-types",
                 *EXCLUDED_TYPES,
+                "--exclude-regex",
+                EXCLUDED_TOPICS_REGEX,
                 "--storage",
                 "mcap",
                 "--node-name",
