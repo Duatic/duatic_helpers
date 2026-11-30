@@ -22,6 +22,7 @@ setup(
             "failure_snapshot_node = duatic_monitoring.failure_snapshot_node:main",
             "estop_monitor_node = duatic_monitoring.estop_monitor_node:main",
             "failure_snapshot_logs = duatic_monitoring.failure_snapshot_logs:main",
+            "system_stats_node = duatic_monitoring.system_stats_node:main",
         ],
     },
 )
