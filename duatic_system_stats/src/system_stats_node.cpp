@@ -25,6 +25,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <exception>
 #include <stdexcept>
 
 #include "duatic_helper_msgs/msg/system_stats.hpp"
@@ -35,6 +37,8 @@ namespace duatic::system_stats
 {
 namespace
 {
+inline constexpr std::int64_t kErrorThrottleMs = 10000;
+
 std::size_t to_top_count(std::int64_t value)
 {
   if (value < 0) {
@@ -57,15 +61,25 @@ public:
     if (!(period_sec > 0.0)) {
       throw std::invalid_argument("period_sec must be positive");
     }
+    for (const std::string& source : sampler_.unavailable_sources()) {
+      RCLCPP_ERROR(get_logger(), "Cannot read %s, its figures stay 0", source.c_str());
+    }
     timer_ = create_wall_timer(std::chrono::duration<double>(period_sec), [this] { publish(); });
   }
 
 private:
+  /// @brief Publishes a sample. A failure is logged and the next period tries again.
   void publish()
   {
-    sampler_.sample(msg_);
-    msg_.header.stamp = now();
-    publisher_->publish(msg_);
+    try {
+      sampler_.sample(msg_);
+      msg_.header.stamp = now();
+      publisher_->publish(msg_);
+    } catch (const std::exception& e) {
+      RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kErrorThrottleMs, "Cannot publish a sample: %s", e.what());
+    } catch (...) {
+      RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kErrorThrottleMs, "Cannot publish a sample");
+    }
   }
 
   SystemSampler sampler_;

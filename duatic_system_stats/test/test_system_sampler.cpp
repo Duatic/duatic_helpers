@@ -25,6 +25,7 @@
 
 #include <chrono>
 #include <initializer_list>
+#include <random>
 #include <cmath>
 #include <string>
 #include <string_view>
@@ -164,6 +165,30 @@ TEST(ProcessName, IsTheFirstWordOfARewrittenCommandLine)
 TEST(ProcessName, IsTheKernelNameWithoutCommandLine)
 {
   EXPECT_EQ(process_name("", "kworker/0:1"), "kworker/0:1");
+}
+
+TEST(Parsers, NeverThrowOnArbitraryInput)
+{
+  // Characters the kernel's files are made of, so that the input gets past the first checks.
+  const std::string kAlphabet = std::string("cpu0123456789 ()\n:=-_/abcdefghijklmnopqrstuvwxyz") + '\0';
+  std::mt19937 random(42);
+  std::uniform_int_distribution<std::size_t> length(0, 300);
+  std::uniform_int_distribution<std::size_t> character(0, kAlphabet.size() - 1);
+  std::vector<CpuTicks> ticks;
+  std::string text;
+  for (int i = 0; i < 20000; ++i) {
+    text.clear();
+    for (std::size_t n = length(random); n > 0; --n) {
+      text.push_back(kAlphabet[character(random)]);
+    }
+    EXPECT_NO_THROW({
+      parse_cpu_ticks(text, ticks);
+      parse_pressure_us(text);
+      parse_meminfo(text);
+      parse_process_stat(text);
+      process_name(text, "fallback");
+    }) << text;
+  }
 }
 
 TEST(SystemSampler, ReportsTheLoadOfThisMachine)

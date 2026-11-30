@@ -58,6 +58,7 @@ struct ProcessTicks
 {
   std::string_view name;              ///< The kernel's name for the process, a view into the parsed text.
   std::uint64_t cpu_ticks{ 0 };       ///< User and system time.
+  std::uint64_t start_ticks{ 0 };     ///< When the process started, in clock ticks after boot.
   std::uint64_t resident_pages{ 0 };  ///< Resident set size.
 };
 
@@ -116,16 +117,19 @@ std::string process_name(std::string_view cmdline, std::string_view fallback);
  * the processes. The figures describe the whole machine, also inside a container, except the processes: a container
  * sees only its own.
  *
- * @note Not thread safe. A sample allocates only for the names of the reported processes, and while a vector grows
- * to a larger number of cores or processes than before.
+ * @note Not thread safe. A sample allocates only for the name of a process reported for the first time, and while a
+ * vector grows to a larger number of cores or processes than before. It never throws for what it reads: a file that
+ * cannot be read leaves its figures at 0 or NaN.
  */
 class SystemSampler
 {
 public:
   /**
    * @brief Opens the files and takes a first reading, which the first sample is measured from.
+   *
+   * A file that cannot be opened or read is left out, and the figures it gives stay 0 or NaN; see
+   * unavailable_sources().
    * @param top_count Number of busiest processes each sample reports; 0 skips the scan of the processes.
-   * @throws std::system_error When /proc/stat, /proc/meminfo or, with top_count above 0, /proc cannot be opened.
    */
   explicit SystemSampler(std::size_t top_count);
   ~SystemSampler();
@@ -142,6 +146,12 @@ public:
    */
   void sample(duatic_helper_msgs::msg::SystemStats& msg);
 
+  /**
+   * @brief Lists the files that every Linux system has but that could not be opened here.
+   * @return Their paths; empty when the sampler has all it needs.
+   */
+  const std::vector<std::string>& unavailable_sources() const;
+
 private:
   /// @brief A process seen in the current scan.
   struct Candidate
@@ -149,6 +159,7 @@ private:
     std::uint64_t used_ticks{ 0 };
     std::int32_t pid{ 0 };
     std::uint64_t resident_pages{ 0 };
+    std::uint64_t start_ticks{ 0 };
     std::array<char, 16> name{};
     std::size_t name_size{ 0 };
   };
@@ -167,7 +178,24 @@ private:
    */
   void sample_processes(double period_sec, duatic_helper_msgs::msg::SystemStats& msg);
 
+  /// @brief The name of a reported process, kept while it stays among the busiest.
+  struct CachedName
+  {
+    std::int32_t pid{ 0 };
+    std::uint64_t start_ticks{ 0 };
+    std::string name;
+  };
+
+  /**
+   * @brief Returns the name of a reported process, reading its command line only when it is not cached.
+   * @param candidate The process.
+   * @param proc_fd The open /proc directory.
+   * @return The name, valid until the next sample.
+   */
+  const std::string& name_of(const Candidate& candidate, int proc_fd);
+
   std::size_t top_count_;
+  std::vector<std::string> unavailable_sources_;
   std::int64_t ticks_per_second_;
   std::int64_t page_bytes_;
   std::vector<char> buffer_;
@@ -187,5 +215,7 @@ private:
   std::vector<std::pair<std::int32_t, std::uint64_t>> process_ticks_;  ///< pid and ticks, sorted by pid.
   std::vector<std::pair<std::int32_t, std::uint64_t>> previous_process_ticks_;
   std::vector<Candidate> candidates_;
+  std::vector<CachedName> names_;
+  std::vector<CachedName> previous_names_;
 };
 }  // namespace duatic::system_stats

@@ -154,6 +154,8 @@ def launch_setup(context):
             package="duatic_system_stats",
             executable="system_stats_node",
             name="system_stats",
+            respawn=True,
+            respawn_delay=5.0,
         ),
     ]
 

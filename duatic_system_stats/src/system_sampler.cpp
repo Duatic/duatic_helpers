@@ -27,13 +27,11 @@
 #include <unistd.h>
 
 #include <algorithm>
-#include <cerrno>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <limits>
 #include <string>
-#include <system_error>
 
 namespace duatic::system_stats
 {
@@ -46,7 +44,11 @@ inline constexpr std::size_t kIowaitField = 4;
 // Fields of /proc/<pid>/stat counted from the one after the name (field 3 in proc(5)).
 inline constexpr std::size_t kUtimeField = 11;
 inline constexpr std::size_t kStimeField = 12;
+inline constexpr std::size_t kStartTimeField = 19;
 inline constexpr std::size_t kRssField = 21;
+// Used when sysconf cannot tell: the values of every common Linux system.
+inline constexpr std::int64_t kDefaultTicksPerSecond = 100;
+inline constexpr std::int64_t kDefaultPageBytes = 4096;
 inline constexpr std::array<const char*, 3> kPressureFiles = { "/proc/pressure/cpu", "/proc/pressure/memory",
                                                                "/proc/pressure/io" };
 inline constexpr const char* kThermalDir = "/sys/class/thermal";
@@ -123,9 +125,11 @@ void close_if_open(int fd)
   }
 }
 
-[[noreturn]] void throw_errno(const char* what)
+/// @brief Returns a sysconf value, or fallback when sysconf cannot tell.
+std::int64_t sysconf_or(int name, std::int64_t fallback)
 {
-  throw std::system_error(errno, std::generic_category(), what);
+  const auto value = static_cast<std::int64_t>(::sysconf(name));
+  return value > 0 ? value : fallback;
 }
 }  // namespace
 
@@ -211,21 +215,31 @@ std::optional<ProcessTicks> parse_process_stat(std::string_view text)
   std::string_view rest = text.substr(close + 1);
   std::uint64_t utime = 0;
   std::uint64_t stime = 0;
+  std::uint64_t start = 0;
   for (std::size_t field = 0; field <= kRssField; ++field) {
     const std::string_view token = next_token(rest);
     if (token.empty()) {
       return std::nullopt;
     }
-    if (field == kUtimeField || field == kStimeField || field == kRssField) {
+    if (field == kUtimeField || field == kStimeField || field == kStartTimeField || field == kRssField) {
       const auto value = to_number<std::int64_t>(token);
       if (!value) {
         return std::nullopt;
       }
       const auto count = static_cast<std::uint64_t>(std::max<std::int64_t>(*value, 0));
-      (field == kUtimeField ? utime : field == kStimeField ? stime : process.resident_pages) = count;
+      if (field == kUtimeField) {
+        utime = count;
+      } else if (field == kStimeField) {
+        stime = count;
+      } else if (field == kStartTimeField) {
+        start = count;
+      } else {
+        process.resident_pages = count;
+      }
     }
   }
   process.cpu_ticks = utime + stime;
+  process.start_ticks = start;
   return process;
 }
 
@@ -264,31 +278,11 @@ std::string process_name(std::string_view cmdline, std::string_view fallback)
 
 SystemSampler::SystemSampler(std::size_t top_count)
   : top_count_(top_count)
-  , ticks_per_second_(::sysconf(_SC_CLK_TCK))
-  , page_bytes_(::sysconf(_SC_PAGESIZE))
+  , ticks_per_second_(sysconf_or(_SC_CLK_TCK, kDefaultTicksPerSecond))
+  , page_bytes_(sysconf_or(_SC_PAGESIZE, kDefaultPageBytes))
   , buffer_(kReadBytes)
 {
-  stat_fd_ = open_read_only("/proc/stat");
-  if (stat_fd_ < 0) {
-    throw_errno("/proc/stat");
-  }
-  meminfo_fd_ = open_read_only("/proc/meminfo");
-  if (meminfo_fd_ < 0) {
-    const int error = errno;
-    ::close(stat_fd_);
-    throw std::system_error(error, std::generic_category(), "/proc/meminfo");
-  }
-  if (top_count_ > 0) {
-    proc_dir_ = ::opendir("/proc");
-    if (proc_dir_ == nullptr) {
-      const int error = errno;
-      ::close(stat_fd_);
-      ::close(meminfo_fd_);
-      throw std::system_error(error, std::generic_category(), "/proc");
-    }
-  }
-
-  // Optional sources: a file that opens but cannot be read, as pressure with PSI disabled, is left out.
+  // A file that opens but cannot be read, as pressure with PSI disabled, is left out.
   const auto open_readable = [this](const char* path) {
     const int fd = open_read_only(path);
     if (fd >= 0 && !read_file(fd)) {
@@ -297,6 +291,20 @@ SystemSampler::SystemSampler(std::size_t top_count)
     }
     return fd;
   };
+  stat_fd_ = open_readable("/proc/stat");
+  if (stat_fd_ < 0) {
+    unavailable_sources_.emplace_back("/proc/stat");
+  }
+  meminfo_fd_ = open_readable("/proc/meminfo");
+  if (meminfo_fd_ < 0) {
+    unavailable_sources_.emplace_back("/proc/meminfo");
+  }
+  if (top_count_ > 0) {
+    proc_dir_ = ::opendir("/proc");
+    if (proc_dir_ == nullptr) {
+      unavailable_sources_.emplace_back("/proc");
+    }
+  }
   for (std::size_t i = 0; i < kPressureFiles.size(); ++i) {
     pressure_fds_[i] = open_readable(kPressureFiles[i]);
   }
@@ -336,8 +344,16 @@ SystemSampler::~SystemSampler()
   }
 }
 
+const std::vector<std::string>& SystemSampler::unavailable_sources() const
+{
+  return unavailable_sources_;
+}
+
 std::optional<std::string_view> SystemSampler::read_file(int fd)
 {
+  if (fd < 0) {
+    return std::nullopt;
+  }
   const ssize_t size = ::pread(fd, buffer_.data(), buffer_.size(), 0);
   if (size < 0) {
     return std::nullopt;
@@ -410,7 +426,7 @@ void SystemSampler::sample(duatic_helper_msgs::msg::SystemStats& msg)
   }
 
   msg.top_processes.clear();
-  if (top_count_ > 0) {
+  if (top_count_ > 0 && proc_dir_ != nullptr) {
     sample_processes(period_sec, msg);
   }
 }
@@ -453,6 +469,7 @@ void SystemSampler::sample_processes(double period_sec, duatic_helper_msgs::msg:
     candidate.used_ticks = growth(before, process->cpu_ticks);
     candidate.pid = *pid;
     candidate.resident_pages = process->resident_pages;
+    candidate.start_ticks = process->start_ticks;
     candidate.name_size = std::min(process->name.size(), candidate.name.size());
     std::copy_n(process->name.data(), candidate.name_size, candidate.name.data());
     candidates_.push_back(candidate);
@@ -467,6 +484,7 @@ void SystemSampler::sample_processes(double period_sec, duatic_helper_msgs::msg:
   std::partial_sort(candidates_.begin(), candidates_.begin() + static_cast<std::ptrdiff_t>(count), candidates_.end(),
                     [](const Candidate& a, const Candidate& b) { return a.used_ticks > b.used_ticks; });
   msg.top_processes.resize(count);
+  names_.clear();
   for (std::size_t i = 0; i < count; ++i) {
     const Candidate& candidate = candidates_[i];
     auto& process = msg.top_processes[i];
@@ -474,15 +492,32 @@ void SystemSampler::sample_processes(double period_sec, duatic_helper_msgs::msg:
     process.cpu_percent =
         share_percent(static_cast<double>(candidate.used_ticks), static_cast<double>(ticks_per_second_) * period_sec);
     process.resident_bytes = candidate.resident_pages * static_cast<std::uint64_t>(page_bytes_);
-
-    const std::string_view kernel_name(candidate.name.data(), candidate.name_size);
-    std::snprintf(path.data(), path.size(), "%d/cmdline", candidate.pid);
-    const int fd = ::openat(proc_fd, path.data(), O_RDONLY | O_CLOEXEC);
-    const ssize_t size = fd >= 0 ? ::read(fd, buffer_.data(), buffer_.size()) : -1;
-    close_if_open(fd);
-    process.name = size > 0 ?
-                       process_name(std::string_view(buffer_.data(), static_cast<std::size_t>(size)), kernel_name) :
-                       std::string(kernel_name);
+    process.name = name_of(candidate, proc_fd);
   }
+  std::swap(names_, previous_names_);
+}
+
+const std::string& SystemSampler::name_of(const Candidate& candidate, int proc_fd)
+{
+  // Reading a command line waits for the process's memory map, which a process stuck in IO can hold for long, so
+  // it is read once per process. The start time tells a reused pid apart.
+  const auto cached = std::find_if(previous_names_.begin(), previous_names_.end(), [&](const CachedName& entry) {
+    return entry.pid == candidate.pid && entry.start_ticks == candidate.start_ticks;
+  });
+  if (cached != previous_names_.end()) {
+    names_.push_back(std::move(*cached));
+    return names_.back().name;
+  }
+  const std::string_view kernel_name(candidate.name.data(), candidate.name_size);
+  std::array<char, 32> path{};
+  std::snprintf(path.data(), path.size(), "%d/cmdline", candidate.pid);
+  const int fd = ::openat(proc_fd, path.data(), O_RDONLY | O_CLOEXEC);
+  const ssize_t size = fd >= 0 ? ::read(fd, buffer_.data(), buffer_.size()) : -1;
+  close_if_open(fd);
+  names_.push_back({ candidate.pid, candidate.start_ticks,
+                     size > 0 ?
+                         process_name(std::string_view(buffer_.data(), static_cast<std::size_t>(size)), kernel_name) :
+                         std::string(kernel_name) });
+  return names_.back().name;
 }
 }  // namespace duatic::system_stats
