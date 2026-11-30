@@ -11,7 +11,7 @@ set(warnings -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -W
 add_library(system_sampler STATIC src/system_sampler.cpp)
 target_compile_features(system_sampler PUBLIC cxx_std_20)
 target_compile_options(system_sampler PRIVATE ${warnings})
-target_include_directories(system_sampler PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
+target_include_directories(system_sampler PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 target_link_libraries(system_sampler PUBLIC ${duatic_helper_msgs_TARGETS})
 
 add_executable(system_stats_node src/system_stats_node.cpp)

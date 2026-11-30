@@ -21,7 +21,7 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 
-#include "system_sampler.hpp"
+#include "duatic_system_stats/system_sampler.hpp"
 
 #include <fcntl.h>
 #include <unistd.h>

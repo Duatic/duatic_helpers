@@ -30,8 +30,8 @@
 #include <stdexcept>
 
 #include "duatic_helper_msgs/msg/system_stats.hpp"
+#include "duatic_system_stats/system_sampler.hpp"
 #include "rclcpp/rclcpp.hpp"
-#include "system_sampler.hpp"
 
 namespace duatic::system_stats
 {

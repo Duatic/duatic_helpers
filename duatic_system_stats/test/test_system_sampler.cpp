@@ -31,7 +31,7 @@
 #include <string_view>
 #include <vector>
 
-#include "system_sampler.hpp"
+#include "duatic_system_stats/system_sampler.hpp"
 
 using duatic::system_stats::busy_percent;
 using duatic::system_stats::CpuTicks;
