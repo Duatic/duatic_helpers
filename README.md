@@ -11,6 +11,7 @@ This repository contains ROS 2 related helper scripts and robotics libraries use
 This repository is structured as a monorepo and contains the following packages:
 
 * **`duatic_helpers`**: General ROS 2 support functionality, including launch and testing utilities.
+* **`duatic_joint_state_merger`**: A small C++ node that merges the joint states of every publisher on a topic into one complete set and republishes it at a fixed rate, for consumers that need all joints but not the controller rate.
 * **`duatic_kinematics`**: High-performance, ROS-agnostic robotics mathematics and kinematics solvers (e.g., JAX-optimized Inverse Kinematics using PyRoki).
 * **`duatic_monitoring`**: Hardware monitoring nodes for battery state publishing (gamepad, LiTime BMS, aggregator) and for recording a rosbag snapshot around a failure (`failure_snapshot.launch.py`). A snapshot is taken on a hardware e-stop, or by any node calling the `failure_snapshot/trigger` service.
 * **`duatic_robot_logging`**: Host configuration, not a ROS package: a persistent journal without rate limit or syslog copy, and the `/var/log/duatic/snapshots` directory. Installed as the `duatic-robot-logging` Debian package.
