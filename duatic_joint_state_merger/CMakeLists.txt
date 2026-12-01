@@ -36,6 +36,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_joint_state_merge test/test_joint_state_merge.cpp)
   target_link_libraries(test_joint_state_merge joint_state_merger_component)
+  ament_add_gtest(test_joint_state_merger test/test_joint_state_merger.cpp)
+  target_link_libraries(test_joint_state_merger joint_state_merger_component)
 endif()
 
 ament_package()

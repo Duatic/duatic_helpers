@@ -43,7 +43,7 @@ class JointStateMerge
 public:
   using Clock = std::chrono::steady_clock;
 
-  explicit JointStateMerge(std::chrono::nanoseconds stale = std::chrono::seconds(1));
+  explicit JointStateMerge(std::chrono::nanoseconds stale = std::chrono::seconds(2));
 
   /// Merges a message. `received` is the ROS time it arrived, used as the merged stamp.
   void update(const sensor_msgs::msg::JointState& msg, Clock::time_point now,
