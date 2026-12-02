@@ -57,13 +57,13 @@ class EmergencyStopNode(Node):
 
         self.joy_subscriber = self.create_subscription(Joy, "joy", self.joy_callback, 10)
 
-        # Fast control loop (10ms)
-        self.control_loop_timer = self.create_timer(0.01, self.control_loop)
+        # Watchdog for the disconnect timeout and the release hold; a press is handled on arrival
+        self.control_loop_timer = self.create_timer(0.1, self.control_loop)
         # Slow controller status update loop (2s)
         self.status_update_timer = self.create_timer(2.0, self.update_freeze_controllers_status)
 
     def joy_callback(self, msg: Joy):
-        """Only updates the e-stop button state and last received time."""
+        """Updates the e-stop button state and last received time, then acts on them at once."""
         self.last_joy_received_time = self.get_clock().now()
 
         if not self.gamepad_connected:
@@ -74,9 +74,10 @@ class EmergencyStopNode(Node):
             return
 
         self.e_stop_pressed_state = bool(msg.buttons[self.emergency_stop_button])
+        self.control_loop()
 
     def control_loop(self):
-        """Runs at 500 Hz and handles everything: e-stop, timeouts, and controller switching."""
+        """Handles e-stop, timeouts and controller switching, on every joy message and at 10 Hz."""
         now = self.get_clock().now()
 
         # No gamepad connected
