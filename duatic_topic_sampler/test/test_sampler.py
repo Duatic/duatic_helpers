@@ -139,6 +139,32 @@ def test_joints_are_merged_across_publishers(ros):
     assert joints == {"elbow": 1.0, "wrist": 2.0, "head_pitch": 0.5}
 
 
+def test_a_first_read_also_hears_a_slower_publisher(ros):
+    node, sampler = ros
+    arm = node.create_publisher(JointState, "/joint_states", 10)
+    head = node.create_publisher(JointState, "/joint_states", 10)
+    stop = threading.Event()
+
+    def publish():
+        n = 0
+        while not stop.is_set():
+            arm.publish(_joints(["elbow"], [1.0]))
+            if n % 50 == 0:
+                head.publish(_joints(["head_pitch"], [0.5]))
+            n += 1
+            time.sleep(0.001)
+
+    thread = threading.Thread(target=publish)
+    thread.start()
+    try:
+        sampler.subscribe_joints()
+        joints = sampler.latest_joints()
+    finally:
+        stop.set()
+        thread.join()
+    assert joints == {"elbow": 1.0, "head_pitch": 0.5}
+
+
 def test_a_required_joint_that_does_not_arrive_is_named(ros):
     node, sampler = ros
     pub = node.create_publisher(JointState, "/joint_states", 10)

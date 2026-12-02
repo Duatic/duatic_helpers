@@ -37,6 +37,12 @@ from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPo
 
 # How often a read that waits for a new message looks again.
 POLL_S = 0.001
+# Messages kept per joint state topic: half a second at 1 kHz, so a slow publisher's joints are
+# still queued when a fast one floods the topic between two reads.
+JOINT_STATES_DEPTH = 500
+# How long a joint state subscription listens before a read may call the joints complete: long
+# enough to hear every publisher of 5 Hz or more.
+JOINT_STATES_SETTLE_S = 0.2
 
 
 class _Sampled:
@@ -45,6 +51,7 @@ class _Sampled:
     def __init__(self, subscription, depth: int):
         self.subscription = subscription
         self.depth = depth
+        self.subscribed_at = time.monotonic()
         self.last = None
         self.lock = threading.Lock()
 
@@ -108,6 +115,18 @@ class TopicSampler:
                     return None
                 time.sleep(POLL_S)
 
+    def subscribe(self, msg_type, topic: str, depth: int = 1, qos=None) -> None:
+        """Subscribe now rather than on the first read, so the first read finds it connected."""
+        self._sampled(msg_type, topic, depth, qos)
+
+    def subscribe_joints(
+        self, topic: str = "/joint_states", depth: int = JOINT_STATES_DEPTH
+    ) -> None:
+        """subscribe() for latest_joints(), with the queue it reads with."""
+        from sensor_msgs.msg import JointState
+
+        self._sampled(JointState, topic, depth, None)
+
     def messages(self, msg_type, topic: str, depth: int = 10, qos=None) -> list:
         """Every message since the last read of the topic, oldest first, at most depth of them."""
         sampled = self._sampled(msg_type, topic, depth, qos)
@@ -115,15 +134,21 @@ class TopicSampler:
             return sampled.take_all()
 
     def latest_joints(
-        self, topic: str = "/joint_states", required=None, timeout: float = 1.0, depth: int = 50
+        self,
+        topic: str = "/joint_states",
+        required=None,
+        timeout: float = 1.0,
+        depth: int = JOINT_STATES_DEPTH,
+        settle: float = JOINT_STATES_SETTLE_S,
     ) -> dict:
         """The newest position of every joint heard on the topic, as {name: position}.
 
         A joint state topic often has several publishers, each with only its own joints, so the
         positions are merged across messages. The read waits until every joint in required has
-        arrived after this call, or without required until any message has. Joints not in a
-        fresh message keep their last known position. depth must hold a message of every
-        publisher. Raises TimeoutError naming what did not arrive.
+        arrived after this call. Without required it waits for any message, and on a subscription
+        younger than settle also until settle has passed, so a slower publisher has been heard
+        too. Joints not in a fresh message keep their last known position. depth must hold a
+        message of every publisher. Raises TimeoutError naming what did not arrive.
         """
         from sensor_msgs.msg import JointState
 
@@ -138,9 +163,13 @@ class TopicSampler:
             while True:
                 for msg in sampled.take_all():
                     fresh.update(_merge(known, msg))
-                if (needed and needed <= fresh) or (not needed and fresh):
+                now = time.monotonic()
+                settled = now - sampled.subscribed_at >= settle
+                if (needed and needed <= fresh) or (not needed and fresh and settled):
                     return dict(known)
-                if time.monotonic() >= deadline:
+                if now >= deadline:
+                    if not needed and fresh:
+                        return dict(known)
                     missing = ", ".join(sorted(needed - fresh)) if needed else "any joint"
                     raise TimeoutError(f"No {topic} within {timeout:.1f} s for {missing}")
                 time.sleep(POLL_S)
