@@ -43,14 +43,28 @@ class JointStateMerge
 public:
   using Clock = std::chrono::steady_clock;
 
+  /**
+   * @brief Creates an empty merge.
+   * @param stale How long a joint is kept after its last update before it is dropped.
+   */
   explicit JointStateMerge(std::chrono::nanoseconds stale = std::chrono::seconds(2));
 
-  /// Merges a message. `received` is the ROS time it arrived, used as the merged stamp.
+  /**
+   * @brief Merges a message into the latest state per joint.
+   * @param msg The joint state of one publisher. Names without a position are skipped.
+   * @param now When it arrived, on the clock that decides staleness.
+   * @param received When it arrived in ROS time, used as the merged stamp.
+   */
   void update(const sensor_msgs::msg::JointState& msg, Clock::time_point now,
               const builtin_interfaces::msg::Time& received);
 
-  /// The merged state if anything arrived since the last call, sorted by name, and stamped
-  /// with the newest arrival on one clock rather than with the publishers' own stamps.
+  /**
+   * @brief Takes the merged state, dropping joints that have gone stale.
+   * @param now The current time on the clock passed to update().
+   * @return The merged state sorted by name and stamped with the newest arrival on one clock,
+   *         rather than with the publishers' own stamps, or nothing if no message arrived
+   *         since the last call.
+   */
   std::optional<sensor_msgs::msg::JointState> take(Clock::time_point now);
 
 private:

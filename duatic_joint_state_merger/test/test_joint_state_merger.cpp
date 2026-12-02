@@ -54,7 +54,12 @@ protected:
     rclcpp::shutdown();
   }
 
-  /// Spins until `done` holds or `timeout` passes, and says which.
+  /**
+   * @brief Spins the executor until `done` holds or `timeout` passes.
+   * @param done Checked between spins.
+   * @param timeout How long to wait at most.
+   * @return Whether `done` held in the end.
+   */
   template <typename Done>
   bool spin_until(Done done, std::chrono::milliseconds timeout = 3000ms)
   {

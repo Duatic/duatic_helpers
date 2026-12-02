@@ -35,6 +35,14 @@ using namespace std::chrono_literals;
 namespace
 {
 
+/**
+ * @brief Builds a joint state message as one publisher would send it.
+ * @param names The joint names.
+ * @param positions One position per name, or fewer to leave names without one.
+ * @param velocities Empty to leave velocity out.
+ * @param efforts Empty to leave effort out.
+ * @return The message.
+ */
 sensor_msgs::msg::JointState msg(const std::vector<std::string>& names, const std::vector<double>& positions,
                                  const std::vector<double>& velocities = {}, const std::vector<double>& efforts = {})
 {
@@ -46,6 +54,12 @@ sensor_msgs::msg::JointState msg(const std::vector<std::string>& names, const st
   return m;
 }
 
+/**
+ * @brief Builds a ROS time.
+ * @param sec Whole seconds.
+ * @param nanosec Nanoseconds on top.
+ * @return The time.
+ */
 builtin_interfaces::msg::Time stamp(int32_t sec = 0, uint32_t nanosec = 0)
 {
   builtin_interfaces::msg::Time t;

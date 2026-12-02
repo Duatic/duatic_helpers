@@ -37,6 +37,10 @@ namespace duatic_joint_state_merger
 class JointStateMerger : public rclcpp::Node
 {
 public:
+  /**
+   * @brief Creates the node, reads `rate_hz` and `stale_s` and starts merging.
+   * @param options The node options, as passed by a component container.
+   */
   explicit JointStateMerger(const rclcpp::NodeOptions& options);
 
 private:
