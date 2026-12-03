@@ -205,3 +205,104 @@ def test_a_topic_keeps_its_type(ros):
     sampler.latest(String, "/sampled", timeout=0.0)
     with pytest.raises(ValueError):
         sampler.latest(JointState, "/sampled", timeout=0.0)
+
+
+def test_a_destroyed_sampler_refuses_to_read(ros):
+    _node, sampler = ros
+    sampler.latest(String, "/sampled", timeout=0.0)
+    sampler.destroy()
+    with pytest.raises(RuntimeError, match="destroyed"):
+        sampler.latest(String, "/sampled", timeout=0.0)
+    assert sampler._node is None
+
+
+def test_a_read_racing_a_release_subscribes_again(ros, monkeypatch):
+    _node, sampler = ros
+    real = sampler._sampled
+    raced = []
+
+    def released_meanwhile(*args):
+        sampled = real(*args)
+        if not raced:
+            raced.append(sampled)
+            sampler.release()
+        return sampled
+
+    monkeypatch.setattr(sampler, "_sampled", released_meanwhile)
+    assert sampler.latest(String, "/sampled", timeout=0.0) is None
+    assert raced[0].released
+
+
+def _publish_until(stop, rates):
+    """Publishes each (publisher, names, period, first) at its period from first seconds on, with
+    the publish time as every position."""
+
+    def run():
+        started = time.monotonic()
+        due = [started + rate[3] for rate in rates]
+        while not stop.is_set():
+            now = time.monotonic()
+            for i, (pub, names, period, _first) in enumerate(rates):
+                if now >= due[i]:
+                    try:
+                        pub.publish(_joints(names, [now] * len(names)))
+                        due[i] = now + period
+                    except Exception:
+                        # Destroyed by the test: that publisher goes quiet.
+                        due[i] = float("inf")
+            time.sleep(0.0005)
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    return thread
+
+
+def test_without_required_a_slow_publisher_pushed_out_of_the_queue_is_waited_for(ros):
+    node, sampler = ros
+    arm = node.create_publisher(JointState, "/joint_states", 10)
+    gripper = node.create_publisher(JointState, "/joint_states", 10)
+    stop = threading.Event()
+    thread = _publish_until(stop, [(arm, ["elbow"], 0.001, 0.0), (gripper, ["finger"], 0.1, 0.0)])
+    try:
+        sampler.latest_joints(depth=20)
+        # Out of step with the gripper, so its next message is not due just as the read asks.
+        time.sleep(0.55)
+        asked = time.monotonic()
+        joints = sampler.latest_joints(depth=20)
+    finally:
+        stop.set()
+        thread.join()
+    assert joints["finger"] >= asked
+    assert joints["elbow"] >= asked
+
+
+def test_settling_counts_from_the_first_message(ros):
+    node, sampler = ros
+    arm = node.create_publisher(JointState, "/joint_states", 10)
+    head = node.create_publisher(JointState, "/joint_states", 10)
+    sampler.subscribe_joints()
+    time.sleep(0.3)
+    stop = threading.Event()
+    thread = _publish_until(stop, [(arm, ["elbow"], 0.001, 0.0), (head, ["head_pitch"], 0.1, 0.05)])
+    try:
+        joints = sampler.latest_joints()
+    finally:
+        stop.set()
+        thread.join()
+    assert set(joints) == {"elbow", "head_pitch"}
+
+
+def test_a_joint_that_went_quiet_is_named_without_required(ros):
+    node, sampler = ros
+    arm = node.create_publisher(JointState, "/joint_states", 10)
+    head = node.create_publisher(JointState, "/joint_states", 10)
+    stop = threading.Event()
+    thread = _publish_until(stop, [(arm, ["elbow"], 0.001, 0.0), (head, ["head_pitch"], 0.05, 0.0)])
+    try:
+        sampler.latest_joints()
+        node.destroy_publisher(head)
+        with pytest.raises(TimeoutError, match="head_pitch"):
+            sampler.latest_joints(timeout=0.3)
+    finally:
+        stop.set()
+        thread.join()
