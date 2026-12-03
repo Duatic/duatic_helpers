@@ -12,6 +12,7 @@
   <exec_depend>python3-bleak</exec_depend>
   <exec_depend>duatic_controller_msgs</exec_depend>
   <exec_depend>duatic_helper_msgs</exec_depend>
+  <exec_depend>duatic_system_stats</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>ros2bag</exec_depend>
