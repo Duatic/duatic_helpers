@@ -14,6 +14,7 @@ on:
           - duatic_kinematics
           - duatic_monitoring
           - duatic_robot_logging
+          - duatic_topic_sampler
       bump:
         description: 'Override the bump derived from the commits'
         type: choice
