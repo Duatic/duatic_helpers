@@ -43,6 +43,9 @@ JOINT_STATES_DEPTH = 500
 # How long a joint state subscription listens from its first message before a read may call the
 # joints complete: long enough to hear every publisher of 5 Hz or more.
 JOINT_STATES_SETTLE_S = 0.2
+# How long a read without required joints waits for a joint while others arrive, before it takes
+# that joint's publisher to have stopped: two and a half periods of a 5 Hz publisher.
+JOINT_STATES_QUIET_S = 0.5
 
 
 class _Sampled:
@@ -105,6 +108,8 @@ class TopicSampler:
         self._topics: dict = {}
         # topic -> joint name -> position, see latest_joints()
         self._joints: dict = {}
+        # topic -> joints whose publisher stopped, not waited for until they are heard again
+        self._quiet: dict = {}
 
     def latest(
         self,
@@ -185,6 +190,7 @@ class TopicSampler:
         timeout: float = 1.0,
         depth: int = JOINT_STATES_DEPTH,
         settle: float = JOINT_STATES_SETTLE_S,
+        quiet: float = JOINT_STATES_QUIET_S,
     ) -> dict:
         """Read the newest position of every joint heard on the topic.
 
@@ -192,7 +198,9 @@ class TopicSampler:
         positions are merged across messages. The read waits until every joint in required has
         arrived after this call. Without required it waits until the subscription has listened
         for settle since its first message, so a slower publisher has been heard too, and then
-        until every joint heard so far has arrived after this call.
+        until every joint heard so far has arrived after this call. A joint that has not arrived
+        within quiet while others did is taken to have lost its publisher: the read returns
+        without it, and later reads do not wait for it until it is heard again.
 
         :param topic: The joint state topic.
         :param required: Joint names the read waits for. None waits for every joint heard.
@@ -201,6 +209,8 @@ class TopicSampler:
             publisher between two reads, or a fast publisher pushes out a slow one's.
         :param settle: How long a new subscription listens from its first message before a read
             without required calls the joints complete, in seconds.
+        :param quiet: How long a read without required waits for a joint while others arrive, in
+            seconds.
         :returns: {name: position} of every joint heard, those in no fresh message with their
             last known position.
         :raises TimeoutError: When a joint the read waits for does not arrive, naming it.
@@ -210,21 +220,28 @@ class TopicSampler:
 
         def read(sampled):
             known = self._joints.setdefault(topic, {})
+            silent = self._quiet.setdefault(topic, set())
             for msg in sampled.take_all():
-                _merge(known, msg)
+                silent.difference_update(_merge(known, msg))
             fresh: set = set()
-            deadline = time.monotonic() + timeout
+            started = time.monotonic()
+            deadline = started + timeout
             while True:
                 for msg in sampled.take_all():
-                    fresh.update(_merge(known, msg))
+                    arrived = _merge(known, msg)
+                    fresh.update(arrived)
+                    silent.difference_update(arrived)
                 now = time.monotonic()
                 if required:
                     needed = set(required)
                 elif sampled.first_at is not None and now - sampled.first_at >= settle:
-                    needed = set(known)
+                    needed = set(known) - silent
                 else:
                     needed = None
                 if needed is not None and needed <= fresh:
+                    return dict(known)
+                if not required and needed is not None and fresh and now - started >= quiet:
+                    silent.update(needed - fresh)
                     return dict(known)
                 if now >= deadline:
                     # Still settling: what arrived is all there is to go on.
@@ -247,11 +264,12 @@ class TopicSampler:
         with self._lock:
             sampled = self._topics.get(topic)
         known = self._joints.setdefault(topic, {})
+        silent = self._quiet.setdefault(topic, set())
         if sampled is not None:
             with sampled.lock:
                 if not sampled.released:
                     for msg in sampled.take_all():
-                        _merge(known, msg)
+                        silent.difference_update(_merge(known, msg))
         return dict(known)
 
     def release(self) -> None:
@@ -259,6 +277,7 @@ class TopicSampler:
         with self._lock:
             topics, self._topics = self._topics, {}
             self._joints = {}
+            self._quiet = {}
             for sampled in topics.values():
                 with sampled.lock:
                     self._node.destroy_subscription(sampled.subscription)

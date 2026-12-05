@@ -292,7 +292,56 @@ def test_settling_counts_from_the_first_message(ros):
     assert set(joints) == {"elbow", "head_pitch"}
 
 
-def test_a_joint_that_went_quiet_is_named_without_required(ros):
+def test_a_joint_whose_publisher_stopped_is_waited_for_once_without_required(ros):
+    node, sampler = ros
+    arm = node.create_publisher(JointState, "/joint_states", 10)
+    head = node.create_publisher(JointState, "/joint_states", 10)
+    stop = threading.Event()
+    thread = _publish_until(stop, [(arm, ["elbow"], 0.001, 0.0), (head, ["head_pitch"], 0.05, 0.0)])
+    try:
+        sampler.latest_joints()
+        node.destroy_publisher(head)
+        time.sleep(0.1)
+        started = time.monotonic()
+        joints = sampler.latest_joints(timeout=2.0, quiet=0.3)
+        first = time.monotonic() - started
+        started = time.monotonic()
+        again = sampler.latest_joints(timeout=2.0, quiet=0.3)
+        second = time.monotonic() - started
+    finally:
+        stop.set()
+        thread.join()
+    assert set(joints) == set(again) == {"elbow", "head_pitch"}, "the last position stays known"
+    assert 0.3 <= first < 1.0
+    assert second < 0.1
+
+
+def test_a_joint_heard_again_is_waited_for_again(ros):
+    node, sampler = ros
+    arm = node.create_publisher(JointState, "/joint_states", 10)
+    head = node.create_publisher(JointState, "/joint_states", 10)
+    stop = threading.Event()
+    threads = [
+        _publish_until(stop, [(arm, ["elbow"], 0.001, 0.0), (head, ["head_pitch"], 0.05, 0.0)])
+    ]
+    try:
+        sampler.latest_joints()
+        node.destroy_publisher(head)
+        time.sleep(0.1)
+        sampler.latest_joints(quiet=0.3)
+        back = node.create_publisher(JointState, "/joint_states", 10)
+        threads.append(_publish_until(stop, [(back, ["head_pitch"], 0.05, 0.0)]))
+        time.sleep(0.5)
+        asked = time.monotonic()
+        joints = sampler.latest_joints(timeout=2.0)
+    finally:
+        stop.set()
+        for thread in threads:
+            thread.join()
+    assert joints["head_pitch"] >= asked
+
+
+def test_a_required_joint_whose_publisher_stopped_is_still_named(ros):
     node, sampler = ros
     arm = node.create_publisher(JointState, "/joint_states", 10)
     head = node.create_publisher(JointState, "/joint_states", 10)
@@ -302,7 +351,7 @@ def test_a_joint_that_went_quiet_is_named_without_required(ros):
         sampler.latest_joints()
         node.destroy_publisher(head)
         with pytest.raises(TimeoutError, match="head_pitch"):
-            sampler.latest_joints(timeout=0.3)
+            sampler.latest_joints(required=["elbow", "head_pitch"], timeout=0.6, quiet=0.2)
     finally:
         stop.set()
         thread.join()
