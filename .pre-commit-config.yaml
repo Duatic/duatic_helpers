@@ -36,6 +36,7 @@ repos:
       - id: black
       - id: flake8
       # CPP hooks
+      - id: clang-format
       - id: ament_cppcheck
       - id: ament_cpplint
       # Xacro hooks
