@@ -3,7 +3,7 @@
 <package format="3">
   <name>duatic_robot_logging</name>
   <version>0.0.0</version>
-  <description>Robot host log retention: a persistent journal without rate limit or syslog copy, and the directory failure snapshots are written to</description>
+  <description>Robot host log retention: a persistent journal without rate limit or syslog copy, the directory failure snapshots are written to, and a 10 s atop history when atop is installed</description>
 
   <maintainer email="vpapaspyros@duatic.com">Vaios Papaspyros</maintainer>
   <license>BSD-3-Clause</license>
