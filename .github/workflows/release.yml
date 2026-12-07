@@ -11,8 +11,11 @@ on:
           - duatic_e_stop
           - duatic_helper_msgs
           - duatic_helpers
+          - duatic_joint_state_merger
           - duatic_kinematics
           - duatic_monitoring
+          - duatic_robot_logging
+          - duatic_system_stats
       bump:
         description: 'Override the bump derived from the commits'
         type: choice
