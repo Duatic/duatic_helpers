@@ -38,6 +38,9 @@ repos:
       # CPP hooks
       - id: ament_cppcheck
       - id: ament_cpplint
+      # Xacro hooks
+      - id: check-xacro
+      - id: format-xacro
       # Cmake hooks
       - id: ament_lint_cmake
       # Docs - RestructuredText hooks
