@@ -32,6 +32,8 @@ repos:
       - id: trailing-whitespace
       - id: check-byte-order-marker  # Forbid UTF-8 byte-order markers
       - id: remove-tabs  # Indent with spaces, never tabs
+      # GitHub Actions hooks
+      - id: actionlint
       # Python hooks
       - id: pyupgrade
       - id: black
