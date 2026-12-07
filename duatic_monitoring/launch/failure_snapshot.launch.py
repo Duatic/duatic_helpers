@@ -25,8 +25,9 @@
 
 Starts a recorder in snapshot mode that holds the most recent topic data in memory, a
 second recorder for the latched topics the first one does not retain, the failure_snapshot
-node that has the recorder write its buffer when its ~/trigger service is called, and the
-estop_monitor node that calls it on a hardware e-stop. Each launch writes to its own
+node that has the recorder write its buffer when its ~/trigger service is called, the
+estop_monitor node that calls it on a hardware e-stop, and the system_stats node that
+publishes the computer's load, so a snapshot shows it. Each launch writes to its own
 directory under snapshot_root.
 
 Open the snapshot files one at a time, or run `ros2 bag reindex` on the bag directory
@@ -148,6 +149,13 @@ def launch_setup(context):
                     ),
                 }
             ],
+        ),
+        Node(
+            package="duatic_system_stats",
+            executable="system_stats_node",
+            name="system_stats",
+            respawn=True,
+            respawn_delay=5.0,
         ),
     ]
 
