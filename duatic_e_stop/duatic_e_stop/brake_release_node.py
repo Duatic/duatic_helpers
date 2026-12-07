@@ -22,6 +22,7 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from controller_manager_msgs.srv import SwitchController, ListControllers
 from sensor_msgs.msg import Joy, JoyFeedback
@@ -241,14 +242,19 @@ class BrakeReleaseNode(Node):
 
 
 def main(args=None):
+    """Run the node until Ctrl+C or an external context shutdown, then exit cleanly.
+
+    :param args: Command-line arguments forwarded to ``rclpy.init``.
+    """
     rclpy.init(args=args)
     node = BrakeReleaseNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
-    node.destroy_node()
-    rclpy.shutdown()
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
 
 
 if __name__ == "__main__":

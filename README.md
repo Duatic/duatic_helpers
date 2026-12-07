@@ -16,6 +16,7 @@ This repository is structured as a monorepo and contains the following packages:
 * **`duatic_monitoring`**: Hardware monitoring nodes for battery state publishing (gamepad, LiTime BMS, aggregator) and for recording a rosbag snapshot around a failure (`failure_snapshot.launch.py`). A snapshot is taken on a hardware e-stop, or by any node calling the `failure_snapshot/trigger` service.
 * **`duatic_topic_sampler`**: Reads ROS topics on demand instead of through a callback per message. Its subscriptions live on a node no executor spins, so a Python process can use a topic at the controller rate, such as `/joint_states` or the drive states, without paying the executor for every message. `latest_joints()` merges the joints of several publishers.
 * **`duatic_robot_logging`**: Host configuration, not a ROS package: a persistent journal without rate limit or syslog copy, and the `/var/log/duatic/snapshots` directory. Installed as the `duatic-robot-logging` Debian package.
+* **`duatic_system_stats`**: A C++ node that publishes the load of the computer once per second: CPU per core, pressure stalls, memory, temperature, throttling and the busiest processes. `failure_snapshot.launch.py` starts it, so each snapshot shows it.
 
 ## Installation & Dependencies
 
