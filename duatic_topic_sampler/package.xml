@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>duatic_topic_sampler</name>
+  <version>1.0.0</version>
+  <description>
+    Reads ROS topics on demand instead of through a callback per message, so a Python process can
+    use topics at the controller rate without paying the executor for every message.
+  </description>
+  <maintainer email="info@duatic.com">Duatic AG</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+  <test_depend>std_msgs</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+    <duatic_archive_root>public</duatic_archive_root>
+  </export>
+</package>
