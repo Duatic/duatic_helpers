@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>duatic_joint_state_merger</name>
+  <version>1.0.0</version>
+  <description>
+    Merges the joint states of every publisher on a topic into one complete set and republishes
+    it at a fixed rate, for consumers that need all joints but not the controller rate.
+  </description>
+  <maintainer email="info@duatic.com">Duatic AG</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>rclcpp_components</depend>
+  <depend>sensor_msgs</depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+    <duatic_archive_root>public</duatic_archive_root>
+  </export>
+</package>
