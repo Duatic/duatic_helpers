@@ -35,8 +35,8 @@ ControllerManagerStub::ControllerManagerStub(std::map<std::string, std::string> 
   : rclcpp::Node("controller_manager"), states(std::move(initial_states))
 {
   list_service_ = create_service<ListControllersMsg>(
-      "~/list_controllers", [this](const std::shared_ptr<rmw_request_id_t>& header,
-                                   const std::shared_ptr<ListControllersMsg::Request>& /*request*/) {
+      "~/list_controllers",
+      [this](std::shared_ptr<rmw_request_id_t> header, std::shared_ptr<ListControllersMsg::Request> /*request*/) {
         ++list_requests;
         if (hold_list_requests) {
           held_list_requests_.push_back(header);
@@ -45,8 +45,8 @@ ControllerManagerStub::ControllerManagerStub(std::map<std::string, std::string> 
         answer_list(header);
       });
   switch_service_ = create_service<SwitchControllerMsg>(
-      "~/switch_controller", [this](const std::shared_ptr<SwitchControllerMsg::Request>& request,
-                                    const std::shared_ptr<SwitchControllerMsg::Response>& response) {
+      "~/switch_controller", [this](std::shared_ptr<SwitchControllerMsg::Request> request,
+                                    std::shared_ptr<SwitchControllerMsg::Response> response) {
         switches.push_back(*request);
         response->ok = switch_controllers(*request, response->message);
       });
@@ -59,7 +59,7 @@ void ControllerManagerStub::release_list_requests()
   }
 }
 
-void ControllerManagerStub::answer_list(const std::shared_ptr<rmw_request_id_t>& header)
+void ControllerManagerStub::answer_list(std::shared_ptr<rmw_request_id_t> header)
 {
   if (on_list) {
     on_list();

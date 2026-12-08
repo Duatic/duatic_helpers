@@ -53,21 +53,15 @@ public:
   /// @brief Answers the held list requests.
   void release_list_requests();
 
-  /// @brief Controller states by name.
   std::map<std::string, std::string> states;
-  /// @brief Called on each list answer, e.g. to change states.
   std::function<void()> on_list;
-  /// @brief Holds list requests until released, if set.
   bool hold_list_requests = false;
-  /// @brief Number of received list requests.
   std::size_t list_requests = 0;
-  /// @brief Number of next switches to reject.
   std::size_t switches_to_reject = 0;
-  /// @brief Received switch requests, oldest first.
   std::vector<SwitchControllerMsg::Request> switches;
 
 private:
-  void answer_list(const std::shared_ptr<rmw_request_id_t>& header);
+  void answer_list(std::shared_ptr<rmw_request_id_t> header);
   bool switch_controllers(const SwitchControllerMsg::Request& request, std::string& message);
 
   std::vector<std::shared_ptr<rmw_request_id_t>> held_list_requests_;

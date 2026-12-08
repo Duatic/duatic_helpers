@@ -44,18 +44,9 @@
 namespace duatic::helpers
 {
 
-/// @brief Names of commonly used controllers.
-namespace controller_names
-{
-inline constexpr const char* gravity_compensation = "gravity_compensation_controller";
-/// @note Deactivates itself once all brakes are released.
-inline constexpr const char* brake_release = "brake_release_controller";
-inline constexpr const char* freedrive = "freedrive_controller";
-}  // namespace controller_names
-
 /**
- * @brief Asynchronous client of a controller manager.
- * @note Not thread-safe: call it from the node's default callback group.
+ * @brief Asynchronous client of a controller manager; use and destroy it in the node's default callback group.
+ * @note Unknown controllers count as inactive and cannot be activated.
  */
 class AsyncControllerHelper
 {
@@ -65,7 +56,8 @@ public:
   using SwitchControllerMsg = controller_manager_msgs::srv::SwitchController;
   using NodeInterfaces = rclcpp::node_interfaces::NodeInterfaces<
       rclcpp::node_interfaces::NodeBaseInterface, rclcpp::node_interfaces::NodeGraphInterface,
-      rclcpp::node_interfaces::NodeServicesInterface, rclcpp::node_interfaces::NodeTimersInterface>;
+      rclcpp::node_interfaces::NodeLoggingInterface, rclcpp::node_interfaces::NodeServicesInterface,
+      rclcpp::node_interfaces::NodeTimersInterface>;
   /// @brief Receives the loaded controllers; nullopt if the controller manager is unavailable.
   using OnListed = std::function<void(std::optional<std::vector<ControllerStateMsg>>)>;
   /// @brief Receives whether the switch succeeded and why not.
@@ -82,9 +74,6 @@ public:
   // callbacks capture this
   AsyncControllerHelper(const AsyncControllerHelper&) = delete;
   AsyncControllerHelper& operator=(const AsyncControllerHelper&) = delete;
-  AsyncControllerHelper(AsyncControllerHelper&&) = delete;
-  AsyncControllerHelper& operator=(AsyncControllerHelper&&) = delete;
-  ~AsyncControllerHelper() = default;
 
   /**
    * @brief Lists the loaded controllers.
@@ -93,45 +82,56 @@ public:
   void list_controllers(OnListed on_listed);
 
   /**
-   * @brief Activates @p activate and deactivates @p deactivate with @p strictness; retries once on failure.
-   * @note Restarts active controllers in both; skips activating active and deactivating inactive or unknown ones.
-   * Calls back like list_controllers.
+   * @brief Activates @p activate, deactivates @p deactivate, restarts those in both; retries on failure.
+   * @note Names must be unique; fails at once without controller manager or on a non-positive @p timeout,
+   * and never calls back if the controller manager stops while the call is pending.
    */
   void switch_controller(std::vector<std::string> activate, std::vector<std::string> deactivate, OnSwitched on_switched,
-                         std::int32_t strictness = SwitchControllerMsg::Request::STRICT);
+                         std::int32_t strictness = SwitchControllerMsg::Request::STRICT,
+                         std::chrono::duration<double> timeout = std::chrono::seconds(1),
+                         unsigned int number_of_retries = 1);
 
   /**
-   * @brief Polls every @p period until @p controller is inactive or @p timeout passed.
-   * @note Replaces a running wait without calling it back. An unavailable controller manager counts as active.
-   * @p timeout must be finite and non-negative, @p period positive.
+   * @brief Polls every @p period until @p controller is inactive or @p timeout passed (checked at each poll).
+   * @note Replaces a running wait silently; an unavailable controller manager counts as active.
+   * A non-positive @p period fails at once.
    */
   void wait_until_inactive(std::string controller, std::chrono::duration<double> timeout, OnWaited on_waited,
-                           std::chrono::duration<double> period = std::chrono::duration<double>(0.1));
+                           std::chrono::duration<double> period = std::chrono::milliseconds(100));
 
   /// @brief Ends a running wait without calling back.
   void cancel_wait();
 
 private:
-  /// @brief Whether controller @p name is in @p controllers and active.
-  [[nodiscard]] static bool is_active(const std::vector<ControllerStateMsg>& controllers, std::string_view name);
+  [[nodiscard]] static std::string_view state_of(const std::vector<ControllerStateMsg>& controllers,
+                                                 std::string_view name);
 
-  /// @brief Switches like switch_controller; retries once with fresh states if @p retry.
-  void try_switch(std::vector<std::string> activate, std::vector<std::string> deactivate, OnSwitched on_switched,
-                  std::int32_t strictness, bool retry);
-  void poll();
+  struct SwitchAttempt
+  {
+    std::vector<std::string> activate;
+    std::vector<std::string> deactivate;
+    OnSwitched on_switched;
+    std::int32_t strictness;
+    std::chrono::duration<double> timeout;
+    unsigned int retries_left;
+  };
+
+  void try_switch(std::shared_ptr<SwitchAttempt> attempt);
+  void send_poll();
   void finish_wait(bool inactive);
 
   std::shared_ptr<rclcpp::node_interfaces::NodeBaseInterface> node_base_;
   std::shared_ptr<rclcpp::node_interfaces::NodeTimersInterface> node_timers_;
+  rclcpp::Logger logger_;
   rclcpp::Client<ListControllersMsg>::SharedPtr list_client_;
   rclcpp::Client<SwitchControllerMsg>::SharedPtr switch_client_;
-  const std::shared_ptr<ListControllersMsg::Request> list_request_ = std::make_shared<ListControllersMsg::Request>();
 
   // running wait
   rclcpp::TimerBase::SharedPtr poll_timer_;  // set while waiting
   std::string wait_controller_;
   OnWaited on_waited_;
-  std::chrono::steady_clock::time_point wait_deadline_;
+  std::chrono::steady_clock::time_point wait_start_;
+  std::chrono::duration<double> wait_timeout_{};
   std::optional<std::int64_t> poll_request_id_;  // set while a poll is pending
 };
 
