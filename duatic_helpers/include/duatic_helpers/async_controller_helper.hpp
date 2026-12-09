@@ -45,7 +45,8 @@ namespace duatic::helpers
 {
 
 /**
- * @brief Asynchronous client of a controller manager; use and destroy it in the node's default callback group.
+ * @brief Asynchronous client of a controller manager.
+ * @pre Used and destroyed in the node's default callback group; callbacks are not empty.
  * @note Unknown controllers count as inactive and cannot be activated.
  */
 class AsyncControllerHelper
@@ -66,7 +67,9 @@ public:
   using OnWaited = std::function<void(bool)>;
 
   /**
-   * @brief Client of @p controller_manager, resolved in @p node's namespace.
+   * @brief Creates the clients of a controller manager.
+   * @param node Node to resolve @p controller_manager in.
+   * @param controller_manager Name of the controller manager.
    * @note Calls right after construction may find the controller manager not yet discovered.
    */
   explicit AsyncControllerHelper(NodeInterfaces node, const std::string& controller_manager = "controller_manager");
@@ -77,14 +80,21 @@ public:
 
   /**
    * @brief Lists the loaded controllers.
+   * @param on_listed Receives the controllers.
    * @note Calls back at once if the controller manager is unavailable, never if it stops while the call is pending.
    */
   void list_controllers(OnListed on_listed);
 
   /**
-   * @brief Activates @p activate, deactivates @p deactivate, restarts those in both; retries on failure.
-   * @note Names must be unique; fails at once without controller manager or on a non-positive @p timeout,
-   * and never calls back if the controller manager stops while the call is pending.
+   * @brief Activates and deactivates controllers, restarting those in both; retries on failure.
+   * @param activate Controllers to activate.
+   * @param deactivate Controllers to deactivate.
+   * @param on_switched Receives the outcome.
+   * @param strictness Strictness of the request.
+   * @param timeout Switch timeout per attempt; a non-positive one fails at once.
+   * @param number_of_retries Attempts after the first failed one.
+   * @pre @p activate and @p deactivate hold unique names; @p timeout is finite.
+   * @note Fails at once without controller manager; never calls back if it stops while the call is pending.
    */
   void switch_controller(std::vector<std::string> activate, std::vector<std::string> deactivate, OnSwitched on_switched,
                          std::int32_t strictness = SwitchControllerMsg::Request::STRICT,
@@ -92,9 +102,13 @@ public:
                          unsigned int number_of_retries = 1);
 
   /**
-   * @brief Polls every @p period until @p controller is inactive or @p timeout passed (checked at each poll).
+   * @brief Polls until a controller is inactive or the timeout passed.
+   * @param controller Controller to wait for.
+   * @param timeout Time to give up after, checked at each poll.
+   * @param on_waited Receives the outcome.
+   * @param period Poll period; a non-positive one fails at once.
+   * @pre @p timeout is finite and non-negative; @p period is finite.
    * @note Replaces a running wait silently; an unavailable controller manager counts as active.
-   * A non-positive @p period fails at once.
    */
   void wait_until_inactive(std::string controller, std::chrono::duration<double> timeout, OnWaited on_waited,
                            std::chrono::duration<double> period = std::chrono::milliseconds(100));
@@ -103,6 +117,12 @@ public:
   void cancel_wait();
 
 private:
+  /**
+   * @brief Finds the state of a controller.
+   * @param controllers Loaded controllers.
+   * @param name Name of the controller.
+   * @return Its state; empty if unknown.
+   */
   [[nodiscard]] static std::string_view state_of(const std::vector<ControllerStateMsg>& controllers,
                                                  std::string_view name);
 

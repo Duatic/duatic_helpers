@@ -47,7 +47,10 @@ public:
   using ListControllersMsg = controller_manager_msgs::srv::ListControllers;
   using SwitchControllerMsg = controller_manager_msgs::srv::SwitchController;
 
-  /// @brief Serves the controllers @p initial_states, as name to state, at /controller_manager.
+  /**
+   * @brief Serves controllers at /controller_manager.
+   * @param initial_states Controller states by name.
+   */
   explicit ControllerManagerStub(std::map<std::string, std::string> initial_states);
 
   /// @brief Answers the held list requests.
@@ -62,6 +65,12 @@ public:
 
 private:
   void answer_list(std::shared_ptr<rmw_request_id_t> header);
+  /**
+   * @brief Applies a switch strictly to the states.
+   * @param request Switch request.
+   * @param message Set to the reason of a failure.
+   * @return Whether the switch succeeded.
+   */
   bool switch_controllers(const SwitchControllerMsg::Request& request, std::string& message);
 
   std::vector<std::shared_ptr<rmw_request_id_t>> held_list_requests_;
