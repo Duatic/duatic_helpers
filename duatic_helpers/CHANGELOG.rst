@@ -2,6 +2,10 @@
 Changelog for package duatic_helpers
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* feat: Add the C++ 'AsyncControllerHelper' library
+
 2.2.0 (2026-11-24)
 ------------------
 * feat: Add 'process_robot_description' helper (#82)

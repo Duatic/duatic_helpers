@@ -22,6 +22,7 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.duration import Duration
 from controller_manager_msgs.srv import SwitchController, ListControllers
@@ -235,11 +236,19 @@ class EmergencyStopNode(Node):
 
 
 def main(args=None):
+    """Run the node until Ctrl+C or an external context shutdown, then exit cleanly.
+
+    :param args: Command-line arguments forwarded to ``rclpy.init``.
+    """
     rclpy.init(args=args)
     node = EmergencyStopNode()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
 
 
 if __name__ == "__main__":
