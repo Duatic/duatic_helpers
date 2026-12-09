@@ -26,7 +26,6 @@
 
 // C++ system headers
 #include <chrono>
-#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -55,6 +54,7 @@ public:
   using ControllerStateMsg = controller_manager_msgs::msg::ControllerState;
   using ListControllersMsg = controller_manager_msgs::srv::ListControllers;
   using SwitchControllerMsg = controller_manager_msgs::srv::SwitchController;
+  using StrictnessT = decltype(SwitchControllerMsg::Request::strictness);
   using NodeInterfaces = rclcpp::node_interfaces::NodeInterfaces<
       rclcpp::node_interfaces::NodeBaseInterface, rclcpp::node_interfaces::NodeGraphInterface,
       rclcpp::node_interfaces::NodeLoggingInterface, rclcpp::node_interfaces::NodeServicesInterface,
@@ -97,7 +97,7 @@ public:
    * @note Fails at once without controller manager; never calls back if it stops while the call is pending.
    */
   void switch_controller(std::vector<std::string> activate, std::vector<std::string> deactivate, OnSwitched on_switched,
-                         std::int32_t strictness = SwitchControllerMsg::Request::STRICT,
+                         StrictnessT strictness = SwitchControllerMsg::Request::STRICT,
                          std::chrono::duration<double> timeout = std::chrono::seconds(1),
                          unsigned int number_of_retries = 1);
 
@@ -117,6 +117,8 @@ public:
   void cancel_wait();
 
 private:
+  using RequestIdT = decltype(rclcpp::Client<ListControllersMsg>::FutureAndRequestId::request_id);
+
   /**
    * @brief Finds the state of a controller.
    * @param controllers Loaded controllers.
@@ -131,7 +133,7 @@ private:
     std::vector<std::string> activate;
     std::vector<std::string> deactivate;
     OnSwitched on_switched;
-    std::int32_t strictness;
+    StrictnessT strictness;
     std::chrono::duration<double> timeout;
     unsigned int retries_left;
   };
@@ -152,7 +154,7 @@ private:
   OnWaited on_waited_;
   std::chrono::steady_clock::time_point wait_start_;
   std::chrono::duration<double> wait_timeout_{};
-  std::optional<std::int64_t> poll_request_id_;  // set while a poll is pending
+  std::optional<RequestIdT> poll_request_id_;  // set while a poll is pending
 };
 
 }  // namespace duatic::helpers

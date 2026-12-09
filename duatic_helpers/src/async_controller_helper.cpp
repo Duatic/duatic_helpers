@@ -70,7 +70,7 @@ void AsyncControllerHelper::list_controllers(OnListed on_listed)
 }
 
 void AsyncControllerHelper::switch_controller(std::vector<std::string> activate, std::vector<std::string> deactivate,
-                                              OnSwitched on_switched, const std::int32_t strictness,
+                                              OnSwitched on_switched, const StrictnessT strictness,
                                               const std::chrono::duration<double> timeout,
                                               const unsigned int number_of_retries)
 {
