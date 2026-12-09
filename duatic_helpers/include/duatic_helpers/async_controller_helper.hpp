@@ -26,6 +26,7 @@
 
 // C++ system headers
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -99,7 +100,7 @@ public:
   void switch_controller(std::vector<std::string> activate, std::vector<std::string> deactivate, OnSwitched on_switched,
                          StrictnessT strictness = SwitchControllerMsg::Request::STRICT,
                          std::chrono::duration<double> timeout = std::chrono::seconds(1),
-                         unsigned int number_of_retries = 1);
+                         std::uint8_t number_of_retries = 1);
 
   /**
    * @brief Polls until a controller is inactive or the timeout passed.
@@ -135,7 +136,7 @@ private:
     OnSwitched on_switched;
     StrictnessT strictness;
     std::chrono::duration<double> timeout;
-    unsigned int retries_left;
+    std::uint8_t retries_left;
   };
 
   void try_switch(std::shared_ptr<SwitchAttempt> attempt);

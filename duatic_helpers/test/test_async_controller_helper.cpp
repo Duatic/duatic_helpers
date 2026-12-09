@@ -25,6 +25,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -82,7 +83,7 @@ protected:
   // Switches and waits for the outcome.
   std::optional<bool> switch_controller(const std::vector<std::string>& activate,
                                         const std::vector<std::string>& deactivate, std::string& message,
-                                        const unsigned int number_of_retries = 1)
+                                        const std::uint8_t number_of_retries = 1)
   {
     std::optional<bool> switched;
     client_->switch_controller(
