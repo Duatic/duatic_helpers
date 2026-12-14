@@ -1,0 +1,11 @@
+component: e_stop
+kind: node
+executable: e_stop_node
+description: Activates the freeze controllers on a gamepad button and when the gamepad disconnects
+parameters:
+  emergency_stop_button:
+    type: int
+    default_value: 9
+    description: Index of the e-stop button in the buttons of the joy message
+inputs:
+  joy: {topic: joy, type: sensor_msgs/msg/Joy}
