@@ -9,6 +9,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(builtin_interfaces REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   # Scene manipulation for duatic_gazebo's sim_scene node. Here rather than in
@@ -22,7 +23,9 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/SystemStats.msg"
   # Failure snapshots in duatic_monitoring, callable by any watchdog.
   "srv/TriggerSnapshot.srv"
-  DEPENDENCIES std_msgs
+  # Skill failure captures from duatic_topic_buffer's topic_buffer node.
+  "srv/SaveBag.srv"
+  DEPENDENCIES builtin_interfaces std_msgs
 )
 
 ament_package()

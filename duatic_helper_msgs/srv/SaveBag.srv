@@ -1,0 +1,21 @@
+# Ask duatic_topic_buffer's topic_buffer node to write the buffered messages of some topics in
+# a time window to a new rosbag2 bag.
+
+# Topics to write, fully resolved. Every latched topic the buffer holds is written as well.
+string[] topics
+# The window, compared with each message's receive time on the system clock. A zero start
+# means the oldest message held, a zero end means now.
+builtin_interfaces/Time start
+builtin_interfaces/Time end
+# Part of the capture folder's name, such as the skill_id.
+string name
+# Written verbatim to inputs.json next to the bag, skipped when empty.
+string metadata_json
+---
+# True once the bag is on disk.
+bool success
+string message
+# The capture folder, holding the bag and inputs.json.
+string path
+# Requested topics the buffer does not subscribe to, so the bag lacks them.
+string[] missing_topics
