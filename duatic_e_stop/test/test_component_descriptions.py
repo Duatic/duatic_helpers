@@ -21,18 +21,28 @@
 # NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""Each component description lists the parameters its node declares, with their defaults."""
+"""Each component description agrees with its node: the parameters, and the executable."""
 
 from pathlib import Path
 
+from ament_index_python.packages import get_package_prefix
 import pytest
 import rclpy
+from rclpy.parameter import Parameter
 import yaml
 
 from duatic_e_stop.brake_release_node import BrakeReleaseNode
 from duatic_e_stop.e_stop_node import EmergencyStopNode
 
+PACKAGE = "duatic_e_stop"
 COMPONENTS = Path(__file__).parent.parent / "components"
+# What a description calls the type of a parameter
+TYPE_NAMES = {
+    Parameter.Type.BOOL: "bool",
+    Parameter.Type.INTEGER: "int",
+    Parameter.Type.DOUBLE: "double",
+    Parameter.Type.STRING: "string",
+}
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -44,13 +54,16 @@ def ros():
 
 
 def declared_parameters(node_type):
-    """Return the parameters a node declares itself, by name, without those every node has."""
+    """Return the type and value of each parameter a node declares itself, by name.
+
+    The parameters every node has are left out.
+    """
     plain = rclpy.create_node("plain")
     node = node_type()
     try:
         common = plain.get_parameters_by_prefix("")
         return {
-            name: node.get_parameter(name).value
+            name: (TYPE_NAMES[node.get_parameter(name).type_], node.get_parameter(name).value)
             for name in node.get_parameters_by_prefix("")
             if name not in common
         }
@@ -65,5 +78,15 @@ def declared_parameters(node_type):
 )
 def test_a_description_lists_the_parameters_of_its_node(component, node_type):
     description = yaml.safe_load((COMPONENTS / f"{component}.yaml").read_text())
-    described = {name: entry["default_value"] for name, entry in description["parameters"].items()}
+    described = {
+        name: (entry["type"], entry["default_value"])
+        for name, entry in description["parameters"].items()
+    }
     assert described == declared_parameters(node_type)
+
+
+@pytest.mark.parametrize("component", ["e_stop", "brake_release"])
+def test_a_description_names_an_installed_executable(component):
+    description = yaml.safe_load((COMPONENTS / f"{component}.yaml").read_text())
+    executable = Path(get_package_prefix(PACKAGE)) / "lib" / PACKAGE / description["executable"]
+    assert executable.is_file()
