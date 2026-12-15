@@ -30,6 +30,10 @@ estop_monitor node that calls it on a hardware e-stop, and the system_stats node
 publishes the computer's load, so a snapshot shows it. Each launch writes to its own
 directory under snapshot_root.
 
+It also starts the topic_buffer node, which keeps the recent messages of capture_topics,
+images included, and writes those a failed skill read to the session's skills/ folder when
+the skill calls its topic_buffer/save_bag service.
+
 Open the snapshot files one at a time, or run `ros2 bag reindex` on the bag directory
 first: its metadata can be missing, or list snapshots that were removed since.
 `ros2 run duatic_monitoring failure_snapshot_logs <session dir>` prints the events and the
@@ -39,6 +43,7 @@ recorded ROS log messages as text.
 import fcntl
 import os
 from datetime import datetime
+from typing import List
 
 import launch.logging
 from launch import LaunchDescription
@@ -63,6 +68,16 @@ EXCLUDED_TYPES = [
 # every message, which the latched names topic carries once.
 EXCLUDED_TOPICS_REGEX = ".*/(statistics|introspection_data)/full$"
 LATCHED_TOPICS_REGEX = ".*/(tf_static|robot_description|statistics/names|introspection_data/names)$"
+# What the skills read: the camera, the joints and the transforms.
+CAPTURE_TOPICS = [
+    "/realsense_d455/color/image_raw/compressed",
+    "/realsense_d455/color/camera_info",
+    "/realsense_d455/aligned_depth_to_color/image_raw/compressedDepth",
+    "/joint_states",
+    "/tf",
+    "/tf_static",
+    "/robot_description",
+]
 
 
 def launch_setup(context):
@@ -151,6 +166,25 @@ def launch_setup(context):
             ],
         ),
         Node(
+            package="duatic_topic_buffer",
+            executable="topic_buffer_node",
+            name="topic_buffer",
+            parameters=[
+                {
+                    "session_dir": session_dir,
+                    "topics": ParameterValue(
+                        LaunchConfiguration("capture_topics"), value_type=List[str]
+                    ),
+                    "duration_sec": ParameterValue(
+                        LaunchConfiguration("capture_buffer_sec"), value_type=float
+                    ),
+                    "max_bytes": ParameterValue(
+                        LaunchConfiguration("capture_buffer_bytes"), value_type=int
+                    ),
+                }
+            ],
+        ),
+        Node(
             package="duatic_system_stats",
             executable="system_stats_node",
             name="system_stats",
@@ -184,6 +218,21 @@ def generate_launch_description():
                 "freeze_timeout_sec",
                 default_value="2.0",
                 description="Seconds the drive data must stay unchanged or silent before a snapshot",
+            ),
+            DeclareLaunchArgument(
+                "capture_topics",
+                default_value=str(CAPTURE_TOPICS),
+                description="Topics the topic_buffer node keeps for skill failure captures, a YAML list",
+            ),
+            DeclareLaunchArgument(
+                "capture_buffer_sec",
+                default_value="60.0",
+                description="Seconds of messages the topic_buffer node keeps, the longest a capture covers",
+            ),
+            DeclareLaunchArgument(
+                "capture_buffer_bytes",
+                default_value="1000000000",
+                description="Memory the topic_buffer node's messages may take, the oldest dropped first",
             ),
             OpaqueFunction(function=launch_setup),
         ]

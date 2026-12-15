@@ -27,8 +27,9 @@ A rosbag2 recorder in snapshot mode holds the most recent topic data in memory. 
 that detects a failure calls ~/trigger with a reason, and this node records the reason in
 the session's events.txt and has the recorder write its buffer.
 
-Each launch records into its own session directory. The snapshots of all sessions are
-kept within a disk budget, the oldest removed first.
+Each launch records into its own session directory. The snapshots of all sessions, and the
+skill captures duatic_topic_buffer writes into their skills/ folders, are kept within a disk
+budget, the oldest removed first.
 """
 
 import fcntl
@@ -49,6 +50,9 @@ EVENTS_FILE = "events.txt"
 LOCK_FILE = ".lock"
 SNAPSHOT_BAG = "snapshot"
 STATIC_BAG = "static"
+CAPTURES_DIR = "skills"
+# Captures arrive without a trigger, so the disk budget is also checked on this period.
+PRUNE_PERIOD_SEC = 60.0
 
 
 def session_is_live(session: Path) -> bool:
@@ -69,36 +73,68 @@ def snapshot_files(session: Path) -> list[Path]:
     return sorted(files, key=lambda f: int(f.stem.rsplit("_", 1)[-1]))
 
 
-def prune(root: Path, current: Path, max_bytes: int) -> tuple[list[Path], list[Path]]:
-    """Delete old snapshots and sessions under root, and return the ones removed.
+def captures(session: Path) -> list[Path]:
+    """List the skill capture folders of a session, oldest first."""
+    folder = session / CAPTURES_DIR
+    if not folder.is_dir():
+        return []
+    return sorted(d for d in folder.iterdir() if d.is_dir())
 
-    Snapshots are removed oldest first until the rest fit in max_bytes. The newest file of
-    each bag is the one the recorder holds open, or left empty when it stopped, so it is
-    neither counted nor removed. A finished session is removed once it holds no snapshot,
-    which includes one that never recorded an event. Only directories named like a session
-    are touched, and never one a running launch is using.
+
+def disk_size(path: Path) -> int:
+    """The bytes a file, or all files below a directory, take."""
+    if path.is_dir():
+        return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
+    return path.stat().st_size
+
+
+def prune(root: Path, current: Path, max_bytes: int) -> tuple[list[Path], list[Path]]:
+    """Delete old snapshots, captures and sessions under root, and return the ones removed.
+
+    Snapshots and skill captures are removed oldest first until the rest fit in max_bytes. The
+    newest file of each bag is the one the recorder holds open, or left empty when it stopped, so
+    it is neither counted nor removed. A finished session is removed once it holds no snapshot and
+    no capture, which includes one that never recorded an event. Only directories named like a
+    session are touched, and never one a running launch is using.
+
+    :param root: The directory holding the sessions.
+    :param current: The session of this launch, never removed.
+    :param max_bytes: The disk space the snapshots and captures may take together.
+    :returns: The snapshot files and capture folders removed, and the sessions removed.
     """
     sessions = sorted(d for d in root.iterdir() if d.is_dir() and SESSION_NAME_RE.match(d.name))
-    snapshots = [f for d in sessions for f in snapshot_files(d)[:-1]]
-    total = sum(f.stat().st_size for f in snapshots)
-    removed_snapshots = []
-    for snapshot in snapshots:
+    # Within a session the recorder's index orders the snapshots, which a stable sort keeps
+    # where the clock cannot tell two files apart.
+    items = [
+        (item, disk_size(item))
+        for d in sessions
+        for item in sorted(
+            [*snapshot_files(d)[:-1], *captures(d)], key=lambda p: p.stat().st_mtime_ns
+        )
+    ]
+    total = sum(size for _, size in items)
+    removed_items = []
+    for item, size in items:
         if total <= max_bytes:
             break
-        total -= snapshot.stat().st_size
-        snapshot.unlink()
-        removed_snapshots.append(snapshot)
+        total -= size
+        if item.is_dir():
+            shutil.rmtree(item, ignore_errors=True)
+        else:
+            item.unlink()
+        removed_items.append(item)
 
     removed_sessions = [
         d
         for d in sessions
         if d.resolve() != current.resolve()
         and len(snapshot_files(d)) <= 1
+        and not captures(d)
         and not session_is_live(d)
     ]
     for session in removed_sessions:
         shutil.rmtree(session, ignore_errors=True)
-    return removed_snapshots, removed_sessions
+    return removed_items, removed_sessions
 
 
 class FailureSnapshotNode(Node):
@@ -120,6 +156,7 @@ class FailureSnapshotNode(Node):
         self._static_split_requested = False
 
         self._prune()
+        self._prune_timer = self.create_timer(PRUNE_PERIOD_SEC, self._prune)
 
         # The trigger service awaits the recorder, so the recorder's answer must not wait
         # for the callback group the service occupies.
@@ -137,17 +174,17 @@ class FailureSnapshotNode(Node):
         self._trigger_service = self.create_service(TriggerSnapshot, "~/trigger", self._on_trigger)
 
     def _prune(self) -> None:
-        """Keep the snapshots under the session root within the disk budget."""
+        """Keep the snapshots and captures under the session root within the disk budget."""
         try:
-            snapshots, sessions = prune(
+            items, sessions = prune(
                 self._session_dir.parent, self._session_dir, self._max_disk_bytes
             )
         except OSError as e:
             self.get_logger().error(f"Cannot remove old snapshots: {e}")
             return
-        if snapshots or sessions:
+        if items or sessions:
             self.get_logger().info(
-                f"Removed {len(snapshots)} old snapshot(s) and {len(sessions)} session(s)"
+                f"Removed {len(items)} old snapshot(s) or capture(s) and {len(sessions)} session(s)"
             )
 
     def _record_event(self, reason: str) -> None:
