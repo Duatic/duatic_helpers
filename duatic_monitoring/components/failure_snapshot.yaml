@@ -1,0 +1,20 @@
+component: failure_snapshot
+kind: node
+executable: failure_snapshot_node
+description: Has a rosbag2 recorder in snapshot mode write its buffer when its ~/trigger service is called
+parameters:
+  session_dir:
+    type: string
+    description: Directory the snapshots of this run are written to, required
+  snapshot_service:
+    type: string
+    default_value: /failure_snapshot_recorder/snapshot
+    description: Snapshot service of the recorder that holds the recent topic data
+  static_split_service:
+    type: string
+    default_value: /failure_static_recorder/split_bagfile
+    description: Split service of the recorder of the latched topics
+  max_disk_bytes:
+    type: int
+    default_value: 20000000000
+    description: Disk space the snapshots of all runs may take, the oldest removed first

@@ -1,0 +1,13 @@
+component: estop_monitor
+kind: node
+executable: estop_monitor_node
+description: Requests a failure snapshot when the drive data stops changing or arriving, as after a hardware emergency stop
+parameters:
+  timeout_threshold_sec:
+    type: double
+    default_value: 2.0
+    description: Seconds the drive data must stay unchanged or silent before a snapshot is requested
+  trigger_service:
+    type: string
+    default_value: failure_snapshot/trigger
+    description: Trigger service of the failure snapshot node

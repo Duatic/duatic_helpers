@@ -1,0 +1,15 @@
+component: gamepad_battery
+kind: node
+executable: gamepad_battery_node
+description: Publishes the battery state of a Bluetooth gamepad, read from /sys/class/power_supply
+parameters:
+  poll_interval_sec:
+    type: double
+    default_value: 30.0
+    description: Seconds between two readings
+  power_supply_path:
+    type: string
+    default_value: ""
+    description: Directory of the gamepad's battery under /sys/class/power_supply, found by its name when empty
+outputs:
+  state: {topic: /batteries/gamepad/state, type: sensor_msgs/msg/BatteryState}
