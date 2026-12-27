@@ -25,7 +25,13 @@ from typing import Any
 import os
 import xacro
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import (
+    AndSubstitution,
+    EqualsSubstitution,
+    LaunchConfiguration,
+    NotSubstitution,
+)
+from .launch_config_as_bool import LaunchConfigAsBool
 
 
 def simulator_not_subcomponent_condition(simulator: str) -> IfCondition:
@@ -36,21 +42,13 @@ def simulator_not_subcomponent_condition(simulator: str) -> IfCondition:
 
     :param simulator: Simulator name to compare the 'simulator' launch argument against.
 
-    :returns: Condition that is true if 'start_as_subcomponent' is not 'true' (case-insensitive) and
-        the 'simulator' launch argument equals the given simulator.
+    :returns: Condition that is true if 'start_as_subcomponent' is not true and the
+        'simulator' launch argument equals the given simulator.
     """
     return IfCondition(
-        PythonExpression(
-            [
-                "('",
-                LaunchConfiguration("start_as_subcomponent"),
-                "'.lower() != 'true') and ",
-                "('",
-                LaunchConfiguration("simulator"),
-                "' == '",
-                simulator,
-                "')",
-            ]
+        AndSubstitution(
+            NotSubstitution(LaunchConfigAsBool("start_as_subcomponent")),
+            EqualsSubstitution(LaunchConfiguration("simulator"), simulator),
         )
     )
 
