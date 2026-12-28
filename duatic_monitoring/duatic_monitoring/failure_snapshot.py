@@ -26,10 +26,15 @@
 Usage: ros2 run duatic_monitoring failure_snapshot [<argument>:=<value>]... [--ros-args -r __ns:=<namespace>]
 
 The arguments are those of the launch file. Of the ROS arguments only the namespace is used: the
-launch file runs in it, as when a launch file includes it in a namespace.
+launch file runs in it, as when a launch file includes it in a namespace. The launch file runs in a
+child process, so that SIGINT and SIGTERM both stop the recorders and nodes before it exits. It exits
+with 1 when the launch file ends without being asked to, such as when the session directory cannot be
+created.
 """
 
 import os
+import signal
+import subprocess
 import sys
 
 from ament_index_python.packages import get_package_share_directory
@@ -65,7 +70,10 @@ def split_arguments(argv):
     return launch_arguments, namespace
 
 
-def main():
+CHILD = "DUATIC_FAILURE_SNAPSHOT_CHILD"
+
+
+def run_launch_file():
     try:
         launch_arguments, namespace = split_arguments(sys.argv[1:])
     except ValueError as error:
@@ -81,7 +89,33 @@ def main():
     service.include_launch_description(
         LaunchDescription([GroupAction([PushRosNamespace(namespace), include])])
     )
-    sys.exit(service.run())
+    return service.run()
+
+
+def main():
+    if os.environ.get(CHILD):
+        sys.exit(run_launch_file())
+    asked = []
+    child = None
+
+    def stop(signum, frame):
+        # Launch orphans its processes on SIGTERM, so the child is only ever sent SIGINT
+        if not asked:
+            asked.append(signum)
+            if child is not None:
+                child.send_signal(signal.SIGINT)
+
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+    child = subprocess.Popen([sys.argv[0], *sys.argv[1:]], env={**os.environ, CHILD: "1"})
+    if asked:
+        child.send_signal(signal.SIGINT)
+    code = child.wait()
+    if not asked:
+        sys.exit(
+            f"failure_snapshot: the launch file ended on its own with {code}, see its log above"
+        )
+    sys.exit(code)
 
 
 if __name__ == "__main__":
