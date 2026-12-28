@@ -189,14 +189,20 @@ class EmergencyStopNode(Node):
         future = self.list_controllers_client.call_async(request)
         future.add_done_callback(self._handle_status_update_response)
 
-    def _handle_status_update_response(self, future):
+    def _states_of(self, future):
+        """Returns the state of every controller by its name, or None when the request failed."""
         try:
-            status = {}
             result = future.result()
-            if result:
-                status = {controller.name: controller.state for controller in result.controller}
         except Exception as e:
             self.get_logger().warning(f"Failed to update freeze controller states: {e}")
+            return None
+        if not result:
+            return {}
+        return {controller.name: controller.state for controller in result.controller}
+
+    def _handle_status_update_response(self, future):
+        status = self._states_of(future)
+        if status is None:
             return
         self.set_freeze_controllers_status(status)
 
@@ -214,6 +220,18 @@ class EmergencyStopNode(Node):
         if self.switch_freeze_controllers(True, pending) and self.e_stop_pressed_state:
             # The press that is still held has been carried out.
             self.e_stop_button_release = False
+
+    def take_over_states(self):
+        """Request the controller states without waiting for them, and only take them over."""
+        if not self.list_controllers_client.service_is_ready():
+            return
+        future = self.list_controllers_client.call_async(ListControllers.Request())
+        future.add_done_callback(self._take_over_states_response)
+
+    def _take_over_states_response(self, future):
+        status = self._states_of(future)
+        if status is not None:
+            self.set_freeze_controllers_status(status)
 
     def activity_callback(self, msg: ControllerManagerActivity):
         """Takes over the states that the controller manager publishes."""
@@ -317,6 +335,10 @@ class EmergencyStopNode(Node):
         try:
             response = future.result()
             self.switch_answered = True
+            if activate:
+                # A switch that changes nothing publishes no activity, so what it found active is
+                # asked for. Its answer only updates the states and requests nothing.
+                self.take_over_states()
             if response.ok:
                 self.get_logger().info(
                     f"Freeze Controllers {'Activated' if activate else 'Deactivated'}: {controller_names}"

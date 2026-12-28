@@ -60,12 +60,15 @@ class FakeControllerManager:
 
     def switch_controller(self, request):
         self.switch_requests.append(request)
+        before = dict(self.states)
         for name in request.activate_controllers:
             if name in self.states and name not in self.refused:
                 self.states[name] = "active"
         for name in request.deactivate_controllers:
             self.states[name] = "inactive"
-        self.publish()
+        # A switch that changes no state publishes nothing
+        if self.states != before:
+            self.publish()
         return SwitchController.Response(ok=True)
 
 
@@ -303,10 +306,12 @@ def test_a_freeze_that_was_on_and_is_released_elsewhere_is_not_requested_again(n
     freeze_is_on(node, cm, clock)
     joy(node, clock, 0.0, True)
     joy(node, clock, 0.05, False)
+    # Released in the web interface before the next status update
     cm.release_elsewhere(FREEZE)
     node.update_freeze_controllers_status()
 
     assert cm.states[FREEZE] == "inactive"
+    assert len(freezes(cm)) == 1
 
 
 def test_a_state_change_alone_requests_nothing(node, cm, clock):
