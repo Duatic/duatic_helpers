@@ -12,6 +12,8 @@ setup(
         ("share/ament_index/resource_index/packages", ["resource/" + package_name]),
         ("share/" + package_name, ["package.xml"]),
         ("share/" + package_name + "/launch", glob("launch/*.launch.py")),
+        ("share/" + package_name + "/components", glob("components/*.yaml")),
+        ("share/ament_index/resource_index/duatic_components", ["resource/" + package_name]),
     ],
     install_requires=["setuptools"],
     extras_require={"test": ["pytest"]},

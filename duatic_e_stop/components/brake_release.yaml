@@ -1,0 +1,21 @@
+component: brake_release
+kind: node
+executable: brake_release_node
+description: Activates the brake release controller on a two-button gamepad gesture and rumbles the gamepad once it is done
+parameters:
+  deadman_button:
+    type: int
+    default_value: 10
+    description: Index of the deadman button in the buttons of the joy message
+  brake_release_button:
+    type: int
+    default_value: 2
+    description: Index of the brake release button in the buttons of the joy message
+  brake_release_controller:
+    type: string
+    default_value: brake_release_controller
+    description: Name of the controller that releases the brakes
+inputs:
+  joy: {topic: joy, type: sensor_msgs/msg/Joy}
+outputs:
+  feedback: {topic: joy/set_feedback, type: sensor_msgs/msg/JoyFeedback}

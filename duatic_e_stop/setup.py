@@ -22,6 +22,7 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 import os
+from glob import glob
 from setuptools import find_packages, setup
 
 package_name = "duatic_e_stop"
@@ -33,6 +34,11 @@ setup(
     data_files=[
         ("share/ament_index/resource_index/packages", [os.path.join("resource", package_name)]),
         ("share/" + package_name, ["package.xml"]),
+        ("share/" + package_name + "/components", glob("components/*.yaml")),
+        (
+            "share/ament_index/resource_index/duatic_components",
+            [os.path.join("resource", package_name)],
+        ),
     ],
     install_requires=["setuptools"],
     zip_safe=True,
